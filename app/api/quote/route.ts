@@ -7,8 +7,10 @@ function clean(value: unknown, maxLength: number) {
 }
 
 export async function POST(request: NextRequest) {
-  const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
-  if (!webhookUrl) {
+  const sheetsWebhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
+  const ghlWebhookUrl = process.env.GHL_WEBHOOK_URL;
+
+  if (!sheetsWebhookUrl) {
     return NextResponse.json({ error: "Lead destination is not configured." }, { status: 503 });
   }
 
@@ -45,15 +47,39 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Required lead details are missing." }, { status: 400 });
   }
 
-  const delivery = await fetch(webhookUrl, {
+  const sheetDelivery = fetch(sheetsWebhookUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(lead),
     cache: "no-store",
   });
 
-  if (!delivery.ok) {
-    console.error("Lead delivery failed", delivery.status);
+  const ghlDelivery = ghlWebhookUrl
+    ? fetch(ghlWebhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...lead,
+          source: "CURRENT January survey landing page",
+          pageUrl: lead.sourcePage,
+          consent: true,
+        }),
+        cache: "no-store",
+      })
+    : Promise.resolve(null);
+
+  const [sheetResult, ghlResult] = await Promise.allSettled([sheetDelivery, ghlDelivery]);
+
+  if (sheetResult.status === "rejected" || !sheetResult.value.ok) {
+    console.error("Google Sheets lead delivery failed");
+    return NextResponse.json({ error: "Lead delivery failed." }, { status: 502 });
+  }
+
+  if (
+    ghlResult.status === "rejected" ||
+    (ghlResult.status === "fulfilled" && ghlResult.value && !ghlResult.value.ok)
+  ) {
+    console.error("GHL lead delivery failed");
     return NextResponse.json({ error: "Lead delivery failed." }, { status: 502 });
   }
 
