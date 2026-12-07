@@ -32,8 +32,8 @@ const initialAnswers: Answers = {
 const coveredOutwardCodes = ["SW19", "SW20", "SE21", "SE22", "BR3", "CR8", "CR2", "CR6", "TW9", "TW10"];
 
 function outwardCode(postcode: string) {
-  const compact = postcode.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return compact.length >= 5 ? compact.slice(0, -3) : compact;
+  const compact = postcode.toUpperCase().replace(/\s/g, "");
+  return /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(compact) ? compact.slice(0, -3) : "";
 }
 
 function Choice({
@@ -137,9 +137,10 @@ export default function JanuarySurveyPage() {
           phone: form.get("phone"),
           email: form.get("email"),
           postcode: answers.postcode,
+          surveyAnswers: answers,
           notes,
           website: form.get("website"),
-          sourcePage: window.location.href,
+          sourcePage: window.location.origin + window.location.pathname,
           campaign: params.get("utm_campaign") ?? "January survey landing page",
         }),
       });
